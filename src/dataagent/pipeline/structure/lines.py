@@ -18,8 +18,14 @@ from dataagent.pipeline.structure.models import BBox
 from dataagent.pipeline.table.geometry import PositionedText
 
 LINE_TOLERANCE_RATIO: Final[float] = 0.6
-PARAGRAPH_SHORT_RATIO: Final[float] = 0.85
-PARAGRAPH_GAP_RATIO: Final[float] = 1.6
+# 段距判据相对「中位行距」（pitch），而不是单行字高：正常行距常在字高的
+# 1.4–1.9 倍之间，用字高做分母会把正常换行误判成段距（R-0033 每行成段）。
+PARAGRAPH_GAP_RATIO: Final[float] = 1.35
+# 单行页 / 退化页没有行距样本，退回按字高判断（保留旧行为）。
+PARAGRAPH_GAP_FALLBACK_RATIO: Final[float] = 1.6
+# 中位行距至少要有 3 个样本才可信；2 行/3 行页的“中位数”会被段距本身抬高，
+# 反而判不出段距，故直接走字高兜底。
+MIN_PITCH_SAMPLES: Final[int] = 3
 
 _NUMERIC_TOKEN: Final[re.Pattern[str]] = re.compile(r"^\d{1,3}$")
 _INLINE_LINE_RANGE: Final[float] = 1.6
@@ -164,19 +170,38 @@ def gap_distance(line: Line, token: PositionedText) -> float | None:
 
 
 def starts_new_paragraph(
-    previous: Line, current: Line, median_width: float
+    previous: Line, current: Line, median_pitch: float
 ) -> bool:
-    if previous.width < median_width * PARAGRAPH_SHORT_RATIO:
-        return True
+    """上一行到当前行是否构成段落边界。
+
+    两个判据：
+    1. 垂直间距明显大于本页中位行距（相对字形高度计算会误伤正常换行）；
+    2. 上一行以句末标点收尾（行尾没有终止标点说明句子尚未结束，不应断段）。
+
+    刻意不再用「上一行较短」作为判据：短行既可能是段落末行，也可能是
+    被拆开的编号/标题/年份（R-0023 的 `1-59` / `案例` / `2021`），
+    后者会制造碎片化段落。
+    """
     gap = previous.center - current.center
-    if gap > max(previous.height, current.height) * PARAGRAPH_GAP_RATIO:
+    if median_pitch > 0:
+        if gap > median_pitch * PARAGRAPH_GAP_RATIO:
+            return True
+    elif gap > max(previous.height, current.height) * PARAGRAPH_GAP_FALLBACK_RATIO:
         return True
-    return bool(previous.text.strip()) and previous.text.strip()[-1] in SENTENCE_END
+    text = previous.text.strip()
+    return bool(text) and text[-1] in SENTENCE_END
 
 
-def median_width(lines: Sequence[Line]) -> float:
-    widths = [line.width for line in lines if line.width > 0]
-    return statistics.median(widths) if widths else 0.0
+def median_pitch(lines: Sequence[Line]) -> float:
+    """相邻行中心距的中位数；样本不足 3 个或全部重叠时返回 0（走字高兜底）。"""
+    gaps = [
+        previous.center - current.center
+        for previous, current in zip(lines, lines[1:], strict=False)
+        if previous.center - current.center > 0
+    ]
+    if len(gaps) < MIN_PITCH_SAMPLES:
+        return 0.0
+    return statistics.median(gaps)
 
 
 def norm_text(text: str) -> str:

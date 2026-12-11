@@ -121,6 +121,28 @@ def build_page(path: Path, page: int, markdown: str):
     )
 
 
+def build_window(path: Path, pages: tuple[int, ...]):
+    """多页窗口构建：用于跨页重复页眉/页脚的识别。"""
+    markdowns = {page: extract_page(path, page)[1] for page in pages}
+    document = MergedDocument(
+        doc_id=DOC_ID,
+        pages=tuple(
+            MergedPage(page_no=page, markdown=markdowns[page]) for page in pages
+        ),
+        validation=ValidationResult(),
+    )
+    with PdfplumberTableSource(str(path)) as source:
+        ruled = {page: source.extract_page(page) for page in pages}
+    return build_structure(
+        build_document_blocks(
+            document,
+            layouts={page: page_layout(path, page) for page in pages},
+            ruled_tables=lambda page: ruled[page],
+        ),
+        doc_id=DOC_ID,
+    )
+
+
 @pytest.mark.parametrize(
     ("key", "page", "sample"),
     [
@@ -195,3 +217,32 @@ def test_r0041_table_structure_is_stable() -> None:
         if getattr(block, "type", None) == "table"
     )
     assert shapes == [(3, 3), (6, 5), (9, 5)]
+
+
+def test_r0023_paragraphs_are_not_fragmented() -> None:
+    """Phase 7.1：句中不得出现段落边界，短标签/年份不再各自成段。"""
+    _raw, markdown = extract_page(FILES["q1200"], 104)
+
+    structure = build_page(FILES["q1200"], 104, markdown)
+    rendered = to_markdown_view(
+        structure, page_order=[104], fallback={104: markdown}
+    )
+
+    assert "赛\n\n事组织" not in rendered
+    assert "大风\n\n的高影响" not in rendered
+    assert "案例\n\n2021" not in rendered
+    assert "1-59\n\n案例" not in rendered
+    # 真实段落边界（句末标点 + 段距）仍然保留
+    assert "8人受伤。\n\n该事件的联合调查组" in rendered
+
+
+def test_r0033_header_footer_removed_and_lines_merged() -> None:
+    """Phase 7.1/7.2：跨页页眉页脚剔除，条文内换行回流，条文边界保留。"""
+    structure = build_window(FILES["central"], (4, 5, 6))
+    rendered = to_markdown_view(structure, page_order=[5], fallback={})
+
+    assert "2026/7/28" not in rendered
+    assert "https://" not in rendered
+    assert "中国政府采购网" not in rendered
+    assert "按照有关规定和委托代理协议约定" in rendered
+    assert "开展采购活动。\n\n第二十九条" in rendered

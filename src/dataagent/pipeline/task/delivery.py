@@ -56,10 +56,13 @@ def _gap_codes(gaps: Sequence[PageGap]) -> tuple[DefectCode, ...]:
 
 
 def _failure_counts(
-    context: DocumentContext,
+    gaps: Mapping[int, PageGap],
 ) -> tuple[tuple[DefectCode, int], ...]:
+    """按缺陷码聚合缺口页；纯扫描（需 OCR）页不计入识别失败。"""
     counts: dict[DefectCode, int] = {}
-    for gap in context.gaps.values():
+    for gap in gaps.values():
+        if gap.needs_ocr:
+            continue
         for code in dict.fromkeys(gap.defect_codes):
             counts[code] = counts.get(code, 0) + 1
     return tuple(sorted(counts.items(), key=lambda item: item[0].value))
@@ -148,7 +151,7 @@ class DocumentDeliveryService:
                     fallback_path=fallback.path,
                     note=fallback.reason,
                     avg_extract_quality=self._avg_quality(context, scope),
-                    failure_counts=_failure_counts(context),
+                    failure_counts=_failure_counts(context.gaps),
                 )
 
             artifacts = [
@@ -203,7 +206,7 @@ class DocumentDeliveryService:
             fallback_path=fallback.path if gaps else None,
             note=decision.report_note,
             avg_extract_quality=self._avg_quality(context, scope),
-            failure_counts=_failure_counts(context),
+            failure_counts=_failure_counts(context.gaps),
         )
         self._telemetry.record_document(stp=not document.gap_pages)
         log_event(
@@ -434,6 +437,12 @@ class DocumentDeliveryService:
         contexts: Sequence[DocumentContext],
         outcomes: Mapping[str, DocumentOutcome],
     ) -> tuple[list[DocSummary], dict[str, list[PageDetail]]]:
+        needs_ocr_by_doc = {
+            context.record.doc_id: sum(
+                1 for gap in context.gaps.values() if gap.needs_ocr
+            )
+            for context in contexts
+        }
         summaries = [
             DocSummary(
                 doc_id=outcome.doc_id,
@@ -441,6 +450,7 @@ class DocumentDeliveryService:
                 gap_pages=outcome.gap_pages,
                 level=outcome.level or DeliveryLevel.COMPLETE,
                 failure_counts=outcome.failure_counts,
+                needs_ocr_pages=needs_ocr_by_doc.get(outcome.doc_id, 0),
             )
             for outcome in outcomes.values()
             if outcome.status == "processed"
@@ -458,6 +468,7 @@ class DocumentDeliveryService:
                     ),
                     defect_codes=gap.defect_codes,
                     fallback_used=gap.fallback_used,
+                    needs_ocr=gap.needs_ocr,
                 )
                 for page, gap in sorted(context.gaps.items())
             ]

@@ -24,6 +24,7 @@ class PageDetail:
     extract_quality: float
     defect_codes: tuple[DefectCode, ...] = ()
     fallback_used: FallbackPath = FallbackPath.MARK_ONLY
+    needs_ocr: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +35,7 @@ class DocSummary:
     level: DeliveryLevel = DeliveryLevel.COMPLETE
     cost: float = 0.0
     failure_counts: tuple[tuple[DefectCode, int], ...] = ()
+    needs_ocr_pages: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +48,7 @@ class Overview:
     cost_total: float
     duration_s: float
     top_failure: str | None
+    needs_ocr_pages: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +87,7 @@ class ProcessReport:
                 "total_pages": self.overview.total_pages,
                 "gap_pages": self.overview.gap_pages,
                 "gap_ratio": round(self.overview.gap_ratio, 6),
+                "needs_ocr_pages": self.overview.needs_ocr_pages,
                 "cost_total": self.overview.cost_total,
                 "duration_s": self.overview.duration_s,
                 "top_failure": self.overview.top_failure,
@@ -117,6 +121,7 @@ class ProcessReport:
             f"- 有缺口文档：{overview.docs_with_gaps}",
             f"- 累计页数：{overview.total_pages}",
             f"- 缺口页数：{overview.gap_pages}（{overview.gap_ratio:.1%}）",
+            f"- 需 OCR 页数：{overview.needs_ocr_pages}（不计入识别失败）",
             f"- 总成本：{overview.cost_total:g}",
             f"- 耗时：{overview.duration_s:g}s",
             f"- Top 失败原因：{overview.top_failure or '无'}",
@@ -185,6 +190,7 @@ def build_report(
         ),
         duration_s=duration_s,
         top_failure=top_failure,
+        needs_ocr_pages=sum(summary.needs_ocr_pages for summary in summaries),
     )
 
     gap_doc_ids = {summary.doc_id for summary in with_gaps}

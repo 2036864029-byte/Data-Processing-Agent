@@ -25,6 +25,11 @@ class PageGap:
     fallback_used: FallbackPath = FallbackPath.MARK_ONLY
     evidence: tuple[str, ...] = ()
 
+    @property
+    def needs_ocr(self) -> bool:
+        """纯扫描 / 无可提取文本层页：缺口原因是“需 OCR”，不是识别失败。"""
+        return "needs_ocr" in self.evidence
+
 
 def page_gap_from_outcome(
     artifact: PageArtifact,

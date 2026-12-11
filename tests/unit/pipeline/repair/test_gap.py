@@ -36,6 +36,7 @@ def test_gap_marks_needs_ocr_pages() -> None:
     )
 
     assert "needs_ocr" in gap.evidence
+    assert gap.needs_ocr is True
 
 
 def test_gap_without_needs_ocr_has_no_marker() -> None:
@@ -46,3 +47,4 @@ def test_gap_without_needs_ocr_has_no_marker() -> None:
     )
 
     assert "needs_ocr" not in gap.evidence
+    assert gap.needs_ocr is False

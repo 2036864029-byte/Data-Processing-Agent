@@ -134,3 +134,20 @@ def test_markdown_report_stays_small() -> None:
     assert "## 按原因聚合" in text
     assert "## 文件清单" in text
     assert len(text.splitlines()) < 60
+
+
+def test_needs_ocr_pages_are_reported_separately() -> None:
+    scan = DocSummary(
+        doc_id="scan-001",
+        pages=10,
+        gap_pages=2,
+        level=DeliveryLevel.PARTIAL_WITH_GAPS,
+        needs_ocr_pages=2,
+    )
+
+    report = build_report([clean_summary(0), scan], duration_s=1.0)
+
+    assert report.overview.gap_pages == 2
+    assert report.overview.needs_ocr_pages == 2
+    assert report.as_dict()["overview"]["needs_ocr_pages"] == 2
+    assert "需 OCR 页数：2" in report.to_markdown()

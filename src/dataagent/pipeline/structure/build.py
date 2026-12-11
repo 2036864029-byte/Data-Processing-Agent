@@ -25,10 +25,10 @@ from dataagent.pipeline.merge.merger import MergedDocument
 from dataagent.pipeline.structure.blocks import (
     item_blocks,
     markdown_blocks,
-    running_headers,
     table_id,
 )
 from dataagent.pipeline.structure.crosspage import merge_cross_page_tables
+from dataagent.pipeline.structure.edges import norm_header, page_furniture
 from dataagent.pipeline.structure.models import (
     Block,
     DocumentBlocks,
@@ -52,7 +52,7 @@ def build_document_blocks(
 ) -> DocumentBlocks:
     pages: list[PageBlocks] = []
     warnings: list[str] = []
-    dropped_lines = running_headers(document.pages)
+    dropped_lines = page_furniture(document.pages, layouts)
     for page in document.pages:
         if page.gap:
             pages.append(PageBlocks(page_no=page.page_no, gap=True))
@@ -99,6 +99,11 @@ def build_page_blocks(
     policy: TablePolicy = DEFAULT_TABLE_POLICY,
 ) -> PageBuildResult:
     page_bbox = bbox_math.page_bbox(layout.items)
+    # 页眉/页脚/页码在聚类之前剔除：否则它们会与首行正文争抢同一视觉行，
+    # 或由装饰项单独组成段落（R-0033）。
+    body_items = tuple(
+        item for item in layout.items if norm_header(item.text) not in dropped_lines
+    )
     l0_grids = markdown_tables(markdown, page_no=page_no, bbox=page_bbox)
     spans = markdown_table_spans(markdown)
     routing = route_tables(
@@ -117,15 +122,14 @@ def build_page_blocks(
         has_items=bool(layout.items),
         policy=policy,
     )
-    if layout.items and all(slot.trusted_bbox for slot in slots):
+    if body_items and all(slot.trusted_bbox for slot in slots):
         blocks, item_warnings = item_blocks(
             page_no=page_no,
             markdown=markdown,
-            items=layout.items,
+            items=body_items,
             slots=slots,
             page_bbox=page_bbox,
             roles=dict(layout.roles),
-            dropped_lines=dropped_lines,
         )
         warnings.extend(item_warnings)
     else:

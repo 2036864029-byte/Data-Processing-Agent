@@ -122,6 +122,53 @@ def test_item_path_clusters_lines_and_merges_paragraphs() -> None:
     assert paragraph.text == "第一段第一行继续内容结束。"
 
 
+def test_slightly_larger_line_gap_does_not_split_mid_sentence() -> None:
+    # 正常行距 19；第三行前 25 的轻微加距仍应视为同行段内换行。
+    items = [
+        item("第一行文字内容，", 50, 700, width=200),
+        item("第二行继续内容，", 50, 681, width=200),
+        item("第三行仍有较大行距", 50, 656, width=200),
+        item("第四行结束。", 50, 637, width=100),
+    ]
+
+    result = build_page_blocks(page_no=1, markdown="", layout=layout(items))
+
+    texts = [block.text for block in result.page.blocks if block.kind == "text"]
+    assert len(texts) == 1
+    assert all(
+        marker in texts[0]
+        for marker in ("第一行", "第二行", "第三行", "第四行")
+    )
+
+
+def test_paragraph_gap_splits_into_blocks() -> None:
+    items = [
+        item("第一段内容没有句末标点", 50, 700, width=200),
+        item("第二段内容结束。", 50, 660, width=200),
+    ]
+
+    result = build_page_blocks(page_no=1, markdown="", layout=layout(items))
+
+    texts = [block.text for block in result.page.blocks if block.kind == "text"]
+    assert texts == ["第一段内容没有句末标点", "第二段内容结束。"]
+
+
+def test_short_label_lines_merge_into_following_paragraph() -> None:
+    # R-0023：`1-59` / `案例` / `2021` 不应各自成段。
+    items = [
+        item("案例", 50, 700, width=30),
+        item("2021", 50, 681, width=33),
+        item("年某地举行马拉松越野赛，比赛期间", 50, 662, width=200),
+        item("遭遇突发降温。", 50, 643, width=150),
+    ]
+
+    result = build_page_blocks(page_no=1, markdown="", layout=layout(items))
+
+    texts = [block.text for block in result.page.blocks if block.kind == "text"]
+    assert len(texts) == 1
+    assert all(marker in texts[0] for marker in ("案例", "2021", "年某地"))
+
+
 def test_heading_level_comes_from_markdown_not_structure_role() -> None:
     items = [item("二、章节", 50, 700, width=80, mcid=9)]
 

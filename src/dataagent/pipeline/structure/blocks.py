@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 import re
-from collections import Counter
 from collections.abc import Mapping, Sequence
 from typing import Final
 
@@ -21,13 +20,13 @@ from dataagent.contracts.headings import (
     classify_numbering,
     level_from_role,
 )
-from dataagent.pipeline.merge.merger import MergedPage
 from dataagent.pipeline.quality.normalization import normalize_text
 from dataagent.pipeline.quality.punctuation import SENTENCE_END
+from dataagent.pipeline.structure.edges import norm_header
 from dataagent.pipeline.structure.lines import (
     Line,
     cluster_lines,
-    median_width,
+    median_pitch,
     norm_text,
     starts_new_paragraph,
 )
@@ -41,7 +40,6 @@ from dataagent.pipeline.table import bbox as bbox_math
 from dataagent.pipeline.table.geometry import PositionedText
 from dataagent.pipeline.table.syntax import is_separator_cell
 
-RUNNING_HEADER_MIN_PAGES: Final[int] = 3
 HEADING_END_EXCLUDED: Final[str] = SENTENCE_END + "，、"
 
 _HEADING_RE: Final[re.Pattern[str]] = re.compile(r"^(#{1,6})\s+(.*)$")
@@ -149,13 +147,12 @@ def item_blocks(
     slots: Sequence[TableSlot],
     page_bbox: BBox,
     roles: Mapping[int, str],
-    dropped_lines: frozenset[str] = frozenset(),
 ) -> tuple[list[Block], list[str]]:
     headings = heading_entries(markdown)
     remaining = [item for item in items if not inside_any(item, slots)]
     lines = cluster_lines(remaining)
     lines, consumed, slots = line_captions(lines, slots)
-    median = median_width(lines)
+    pitch = median_pitch(lines)
     matched: set[int] = set()
     blocks: list[Block] = []
     paragraph: list[Line] = []
@@ -176,9 +173,6 @@ def item_blocks(
 
     for line in lines:
         if line.norm in consumed:
-            continue
-        if norm_header(line.text) in dropped_lines:
-            flush()
             continue
         heading_index = match_heading(line.norm, headings, matched)
         if heading_index is not None:
@@ -207,7 +201,7 @@ def item_blocks(
                 )
             )
             continue
-        if paragraph and starts_new_paragraph(paragraph[-1], line, median):
+        if paragraph and starts_new_paragraph(paragraph[-1], line, pitch):
             flush()
         paragraph.append(line)
     flush()
@@ -317,25 +311,6 @@ def demoted_text(lines: Sequence[str]) -> list[str]:
         if joined:
             texts.append(joined)
     return texts
-
-
-def running_headers(pages: Sequence[MergedPage]) -> frozenset[str]:
-    """跨页重复的 <u>…</u> 行视为页眉，按页计数 ≥3 次才剔除。"""
-    counter: Counter[str] = Counter()
-    for page in pages:
-        seen: set[str] = set()
-        for line in page.markdown.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("<u>") and stripped.endswith("</u>"):
-                seen.add(norm_header(stripped))
-        counter.update(seen)
-    return frozenset(
-        text for text, count in counter.items() if count >= RUNNING_HEADER_MIN_PAGES
-    )
-
-
-def norm_header(text: str) -> str:
-    return norm_text(re.sub(r"</?u>", "", text))
 
 
 def table_id(index: int) -> str:
