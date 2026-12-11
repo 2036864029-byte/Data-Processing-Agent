@@ -227,11 +227,16 @@ class DocumentDeliveryService:
         *,
         source: PdfplumberTableSource | None,
     ) -> None:
-        """用最终 TableGrid 复核“仅表格结构缺陷”的缺口页，通过则恢复交付。"""
+        """用最终 TableGrid 复核“表格结构 / 低密度”缺口页，通过则恢复交付。
+
+        低密度页也纳入：稀疏表格页（表格占版面但字符少）会被 L1 误判为
+        `low_density`（R-0071）。只要最终网格结构可用，就应恢复，不能因为
+        密度指标把真表丢掉。扫描页（needs_ocr）不在此列。
+        """
         candidates = [
             page_no
             for page_no in sorted(context.gaps)
-            if page_no in scope and self._table_only_gap(context, page_no)
+            if page_no in scope and self._table_recoverable_gap(context, page_no)
         ]
         if not candidates:
             return
@@ -288,14 +293,24 @@ class DocumentDeliveryService:
                 cell_fill=metrics.cell_fill,
             )
 
-    def _table_only_gap(
+    def _table_recoverable_gap(
         self, context: DocumentContext, page_no: int
     ) -> bool:
+        """缺口是否可交给最终 TableGrid 复核。
+
+        - 扫描页（needs_ocr）不可恢复；
+        - 缺陷只允许是表格结构损坏或低密度，且至少有一个。
+        """
+        gap = context.gaps.get(page_no)
+        if gap is not None and gap.needs_ocr:
+            return False
         report = context.reports.get(page_no)
         if report is None or not report.defects:
             return False
-        return {defect.code for defect in report.defects} == {
-            DefectCode.TABLE_STRUCTURE_BROKEN
+        codes = {defect.code for defect in report.defects}
+        return bool(codes) and codes <= {
+            DefectCode.TABLE_STRUCTURE_BROKEN,
+            DefectCode.LOW_DENSITY,
         }
 
     def _build_blocks(

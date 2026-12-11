@@ -29,6 +29,7 @@ from dataagent.pipeline.quality.normalization import normalize_text
 from dataagent.pipeline.structure.build import build_document_blocks
 from dataagent.pipeline.structure.models import PageLayout
 from dataagent.pipeline.table.geometry import PositionedText
+from dataagent.pipeline.task.factory import create_builtin_runner
 from dataagent.platform.plugins.adapters.engine_pdf import PLUGIN
 from dataagent.platform.plugins.adapters.layout_probe import probe_layout
 from dataagent.platform.plugins.adapters.table_pdfplumber import PdfplumberTableSource
@@ -246,3 +247,20 @@ def test_r0033_header_footer_removed_and_lines_merged() -> None:
     assert "中国政府采购网" not in rendered
     assert "按照有关规定和委托代理协议约定" in rendered
     assert "开展采购活动。\n\n第二十九条" in rendered
+
+
+def test_sparse_table_page_is_recovered_from_low_density(tmp_path: Path) -> None:
+    """R-0071：页面只有一张稀疏表 + 大量空白，L1 误判 low_density。
+
+    交付期必须用最终 TableGrid 复核并恢复，不能把真表丢掉。
+    """
+    runner = create_builtin_runner(output_dir=tmp_path)
+    outcome = runner.process_pages(FILES["maotai"], [24], task_id="r0071")
+
+    assert outcome.gap_pages == 0
+    markdown_path = next(
+        Path(item) for item in outcome.outputs if item.endswith(".md")
+    )
+    markdown = markdown_path.read_text(encoding="utf-8")
+    assert "<!-- dataagent:gap" not in markdown
+    assert "<table>" in markdown
