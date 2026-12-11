@@ -124,8 +124,9 @@ def _long_rows(count: int) -> tuple[tuple[str, ...], ...]:
 HEADER = ("Item", "Qty", "Unit Price", "Amount", "Tax", "Total")
 
 
-def _single_table() -> tuple[list[PageSpec], dict[str, Any]]:
-    rows = _long_rows(35)
+def _single_table(index: int) -> tuple[list[PageSpec], dict[str, Any]]:
+    # 行数随 index 变化：避免 40 个构造样本生成同一份 PDF（C-0082 等克隆）。
+    rows = _long_rows(30 + (index % 10))
     table = TableSpec(
         x=56, y=160, columns=HEADER, rows=rows, cell_w=80, cell_h=14
     )
@@ -145,8 +146,9 @@ def _single_table() -> tuple[list[PageSpec], dict[str, Any]]:
     return [page], truth
 
 
-def _cross_page_table() -> tuple[list[PageSpec], dict[str, Any]]:
-    all_rows = _long_rows(60)
+def _cross_page_table(index: int) -> tuple[list[PageSpec], dict[str, Any]]:
+    # 总行数随 index 变化：避免 40 个构造样本是同一份 3 页 PDF 的克隆。
+    all_rows = _long_rows(54 + (index % 9))
     pages: list[PageSpec] = []
     for page_index in range(3):
         chunk = all_rows[page_index * 20 : (page_index + 1) * 20]
@@ -173,18 +175,19 @@ def _cross_page_table() -> tuple[list[PageSpec], dict[str, Any]]:
     return pages, truth
 
 
-def _multi_column() -> tuple[list[PageSpec], dict[str, Any]]:
+def _multi_column(index: int) -> tuple[list[PageSpec], dict[str, Any]]:
     # 参差行宽（右边缘不齐）才会被识别为分栏而不是表格
     left: list[str] = []
     right: list[str] = []
     words_left = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta"]
     words_right = ["one", "two", "three", "four", "five", "six", "seven"]
-    for index in range(1, 21):
+    line_count = 18 + (index % 5)
+    for line in range(1, line_count + 1):
         left.append(
-            f"L{index} " + " ".join(words_left[: (index % 5) + 4])
+            f"L{line} " + " ".join(words_left[: (line % 5) + 4])
         )
         right.append(
-            f"R{index} " + " ".join(words_right[: (index * 3 % 5) + 4])
+            f"R{line} " + " ".join(words_right[: (line * 3 % 5) + 4])
         )
     page = PageSpec(
         lines=[
@@ -228,9 +231,9 @@ def generate(root: Path = GOLDEN_ROOT) -> list[dict[str, Any]]:
     samples: list[dict[str, Any]] = []
     builders = {
         "text_only": lambda index: _text_only(index),
-        "single_table": lambda index: _single_table(),
-        "cross_page_table": lambda index: _cross_page_table(),
-        "multi_column": lambda index: _multi_column(),
+        "single_table": lambda index: _single_table(index),
+        "cross_page_table": lambda index: _cross_page_table(index),
+        "multi_column": lambda index: _multi_column(index),
     }
     counter = 0
     for category, builder in builders.items():

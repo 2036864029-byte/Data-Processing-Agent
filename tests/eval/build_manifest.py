@@ -255,6 +255,7 @@ def build() -> dict[str, Any]:
         if not any(constructed_path.glob("*.pdf"))
         else _load_constructed()
     )
+    constructed = _dedupe_constructed(constructed)
 
     selected: list[dict[str, Any]] = []
     summary: dict[str, Any] = {"target_pages": TARGET_PAGES, "categories": {}}
@@ -315,6 +316,20 @@ def _dedupe(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         seen.add(key)
         result.append(row)
     return result
+
+
+def _dedupe_constructed(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """同一内容哈希的构造样本只保留一个（旧构造器会生成克隆）。"""
+    seen: set[str] = set()
+    unique: list[dict[str, Any]] = []
+    for row in rows:
+        path = Path(str(row.get("file", "")))
+        key = sha256_file(path) if path.is_file() else str(row.get("file", ""))
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(row)
+    return unique
 
 
 def _load_constructed() -> list[dict[str, Any]]:

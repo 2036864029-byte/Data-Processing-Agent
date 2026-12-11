@@ -10,6 +10,23 @@
 
 ## [未发布]
 
+### 标题/字号、稀疏表格页与构造样本去重（2026-12-11）
+
+- **标题过度提升**：`promotable_numbering` 增加长度（≤80 字）与句末标点护栏，
+  `一、二、…` 这类长条文枚举不再变成 `##`；`heading_entries`/`markdown_blocks`
+  增加标题合理性过滤，`□/√` 表单勾选行与 `单位：/币种：` 表格说明行不再当标题。
+  实测 R-0110 / R-0131 标题 6 / 7 → **0**，R-0055 10 → 7，R-0023 仍为 2 个。
+- **查看器字号统一**：`prepare_review` 为 `.tabbody` 设正文 13px、h1–h6
+  18/16/15/14px；Markdown 不携带原 PDF 字号，查看器不能再按浏览器默认
+  h1/h2 放大。
+- **稀疏表格页恢复**：`task/delivery.py::_recover_table_quality` 除
+  `table_structure_broken` 外也复核 `low_density` 缺口（`needs_ocr` 页除外），
+  用最终 TableGrid 判断结构可用后恢复。R-0071 由 `low_density` 缺口恢复为
+  processed、0 缺口、1 张表。
+- **构造样本去重**：`construct.py` 的 `single_table` / `cross_page_table` /
+  `multi_column` 按 `index` 改变行数；`build_manifest.py` 按 PDF 内容哈希
+  去重，避免 C-0082/C-0088/… 同一份 PDF 被重复选入黄金集。
+
 ### 残留质量：段落分段 / 页面边缘装饰 / OCR 标签（质量修复 Phase 7，2026-12-11）
 
 - **段距判据改为相对中位行距**：`starts_new_paragraph` 不再用「1.6×单行字高」
