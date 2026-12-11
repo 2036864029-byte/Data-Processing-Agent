@@ -213,6 +213,29 @@ def test_numbering_line_becomes_heading_in_item_path() -> None:
     assert heading.level == 2
 
 
+def test_form_and_unit_lines_are_not_headings() -> None:
+    markdown = (
+        "## □适用 √不适用\n\n"
+        "## 单位：元币种：人民币\n\n"
+        "## 在建工程\n\n"
+        "正文内容。\n"
+    )
+
+    result = build_page_blocks(
+        page_no=1, markdown=markdown, layout=PageLayout(page_no=1)
+    )
+
+    headings = [
+        block.text for block in result.page.blocks if block.kind == "heading"
+    ]
+    assert headings == ["在建工程"]
+    texts = "".join(
+        block.text for block in result.page.blocks if block.kind == "text"
+    )
+    assert "□适用" in texts
+    assert "币种" in texts
+
+
 def test_numbering_beats_structure_role() -> None:
     items = [item("一、章节", 50, 700, width=80, mcid=9)]
 
@@ -223,6 +246,44 @@ def test_numbering_beats_structure_role() -> None:
     )
 
     assert result.page.blocks[0].level == 2
+
+
+def test_long_top_section_is_not_promoted_to_heading() -> None:
+    # R-0110/R-0131：`一、二、…` 在条文里是长枚举项，不应变成标题。
+    long_line = "一、" + "本条规定适用于所有政府采购项目" * 6
+    items = [
+        item(long_line, 50, 700, width=400),
+        item("续行内容。", 50, 680, width=100),
+    ]
+
+    result = build_page_blocks(page_no=1, markdown="", layout=layout(items))
+
+    assert all(block.kind != "heading" for block in result.page.blocks)
+
+
+def test_top_section_ending_with_sentence_is_not_heading() -> None:
+    items = [
+        item("一、本条规定适用于所有政府采购项目。", 50, 700, width=400),
+        item("续行内容。", 50, 680, width=100),
+    ]
+
+    result = build_page_blocks(page_no=1, markdown="", layout=layout(items))
+
+    assert all(block.kind != "heading" for block in result.page.blocks)
+
+
+def test_short_top_section_still_becomes_heading() -> None:
+    items = [
+        item("一、总则", 50, 700, width=80),
+        item("正文内容。", 50, 680, width=100),
+    ]
+
+    result = build_page_blocks(page_no=1, markdown="", layout=layout(items))
+
+    heading = result.page.blocks[0]
+    assert heading.kind == "heading"
+    assert heading.level == 2
+    assert heading.text == "一、总则"
 
 
 def test_structure_role_is_heading_fallback() -> None:

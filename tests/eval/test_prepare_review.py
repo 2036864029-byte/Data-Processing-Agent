@@ -10,6 +10,7 @@ from prepare_review import (
     _gap_section,
     _markdown_to_html,
     _page_json,
+    _render_html,
 )
 
 
@@ -110,3 +111,14 @@ def test_card_has_anchor_id_for_direct_linking() -> None:
 
     assert 'id="R-0001"' in rendered
     assert 'data-sample="R-0001"' in rendered
+
+
+def test_viewer_unifies_heading_typography() -> None:
+    """Markdown 不携带原字号；查看器必须把 h1–h6 收敛到正文附近。"""
+    rendered = _render_html([])
+
+    assert ".tabbody { display: none;" in rendered
+    assert "font-size: 13px; line-height: 1.6" in rendered
+    assert ".tabbody h1 { font-size: 18px; }" in rendered
+    assert ".tabbody h2 { font-size: 16px; }" in rendered
+    assert ".tabbody h3 { font-size: 15px; }" in rendered

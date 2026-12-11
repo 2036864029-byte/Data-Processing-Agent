@@ -480,8 +480,17 @@ _TEMPLATE = """<!doctype html>
          border-radius: 3px; cursor: pointer; font-size: 12px; }
   .tab.active { background: #2f6fed; color: #fff; border-color: #2f6fed; }
   .tabbody { display: none; max-height: 70vh; overflow: auto; background: #fafafa;
-             border: 1px solid #e5e5e5; padding: 10px; }
+             border: 1px solid #e5e5e5; padding: 10px; font-size: 13px; line-height: 1.6; }
   .tabbody.active { display: block; }
+  /* 统一语义产物的字号：Markdown 不携带原 PDF 字号，标题不能按浏览器默认
+     h1/h2 放大，否则同一页的正文/标题/表格会出现巨大字号差。 */
+  .tabbody h1, .tabbody h2, .tabbody h3,
+  .tabbody h4, .tabbody h5, .tabbody h6 { margin: 10px 0 6px; line-height: 1.35; }
+  .tabbody h1 { font-size: 18px; }
+  .tabbody h2 { font-size: 16px; }
+  .tabbody h3 { font-size: 15px; }
+  .tabbody h4, .tabbody h5, .tabbody h6 { font-size: 14px; }
+  .tabbody p { margin: 0 0 8px; }
   .tabbody pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12px; }
   .tabbody table { border-collapse: collapse; font-size: 12px; }
   .tabbody th, .tabbody td { border: 1px solid #bbb; padding: 3px 6px; vertical-align: top; }

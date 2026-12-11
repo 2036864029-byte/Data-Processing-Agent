@@ -44,6 +44,19 @@ HEADING_END_EXCLUDED: Final[str] = SENTENCE_END + "，、"
 
 _HEADING_RE: Final[re.Pattern[str]] = re.compile(r"^(#{1,6})\s+(.*)$")
 _TABLE_ID_WIDTH: Final[int] = 3
+# 表单勾选项与表格单位行会被 pdf-inspector 误标成 Markdown 标题。
+_FORM_MARKS: Final[str] = "□√☑☐"
+_UNIT_PREFIXES: Final[tuple[str, ...]] = ("单位：", "币种：", "单位:", "币种:")
+
+
+def is_plausible_heading(text: str) -> bool:
+    """标题合理性：排除表单勾选行与表格单位/币种说明。"""
+    stripped = text.strip()
+    if not stripped:
+        return False
+    if any(mark in stripped for mark in _FORM_MARKS):
+        return False
+    return not stripped.startswith(_UNIT_PREFIXES)
 
 
 def markdown_blocks(
@@ -102,16 +115,21 @@ def markdown_blocks(
             continue
         match = _HEADING_RE.match(lines[index].strip())
         if match is not None:
-            flush()
-            blocks.append(
-                Block(
-                    kind="heading",
-                    page_no=page_no,
-                    bbox=page_bbox,
-                    text=match.group(2).strip(),
-                    level=len(match.group(1)),
+            text = match.group(2).strip()
+            if is_plausible_heading(text):
+                flush()
+                blocks.append(
+                    Block(
+                        kind="heading",
+                        page_no=page_no,
+                        bbox=page_bbox,
+                        text=text,
+                        level=len(match.group(1)),
+                    )
                 )
-            )
+                index += 1
+                continue
+            paragraph.append(text)
             index += 1
             continue
         signal = promotable_numbering(lines[index])
@@ -234,7 +252,8 @@ def heading_entries(markdown: str) -> list[tuple[int, str, str]]:
         match = _HEADING_RE.match(line.strip())
         if match is not None:
             text = match.group(2).strip()
-            entries.append((len(match.group(1)), text, norm_text(text)))
+            if is_plausible_heading(text):
+                entries.append((len(match.group(1)), text, norm_text(text)))
     return entries
 
 
@@ -250,9 +269,20 @@ def match_heading(
 
 
 def promotable_numbering(text: str) -> HeadingSignal | None:
-    """结构性中文编号（章/节/一、/（一））本身即可成为标题。"""
+    """结构性中文编号（章/节/一、）本身即可成为标题。
+
+    加两道护栏，避免把正文枚举项提升成标题（R-0110/R-0131 的
+    `一、二、…` 是条文枚举，原字号与正文接近）：
+    - 超过 `MAX_HEADING_CHARS` 的长行不是标题；
+    - 以句末标点（或逗号/顿号）收尾的行是正文句子，不是标题。
+    """
     signal = classify_numbering(text)
     if signal is None or not signal.kind.promotable:
+        return None
+    stripped = text.strip()
+    if len(stripped) > MAX_HEADING_CHARS:
+        return None
+    if stripped and stripped[-1] in HEADING_END_EXCLUDED:
         return None
     return signal
 
