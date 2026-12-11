@@ -107,6 +107,8 @@ def normalize_cell_text(text: str) -> str:
     - 跨单元格绝不合并——按单元格独立调用。
 
     幂等：`normalize_cell_text(normalize_cell_text(x)) == normalize_cell_text(x)`。
+    合并可能让原本“纯 ASCII”的上一行获得 CJK 邻行（`0\\n0\\n中` 首轮得到
+    `0\\n0 中`，次轮首行又可合并），故收敛到不动点；每轮行数严格减少，必然终止。
     """
     normalized = text.replace("\r\n", "\n").replace("\r", "\n")
     cleaned = [
@@ -116,14 +118,24 @@ def normalize_cell_text(text: str) -> str:
     ]
     if not cleaned:
         return ""
-    merged: list[str] = [cleaned[0]]
-    for line in cleaned[1:]:
+    current = cleaned
+    while True:
+        merged = _merge_cell_lines(current)
+        if merged == current:
+            return "\n".join(merged)
+        current = merged
+
+
+def _merge_cell_lines(lines: list[str]) -> list[str]:
+    """单轮合并：逐行判断能否并入当前行。"""
+    merged: list[str] = [lines[0]]
+    for line in lines[1:]:
         previous = merged[-1]
         if _cell_joins(previous, line):
             merged[-1] = _join(previous, line)
         else:
             merged.append(line)
-    return "\n".join(merged)
+    return merged
 
 
 def normalize_table_grid(grid: TableGrid) -> TableGrid:

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from dataagent.pipeline.quality.text_normalize import normalize_cjk_text
+from dataagent.pipeline.quality.text_normalize import (
+    normalize_cell_text,
+    normalize_cjk_text,
+)
 
 
 def test_removes_phantom_spaces_between_cjk() -> None:
@@ -62,3 +65,11 @@ def test_normalization_is_idempotent() -> None:
 def test_empty_text_is_unchanged() -> None:
     assert normalize_cjk_text("") == ""
     assert normalize_cjk_text("   \n") == "   \n"
+
+
+def test_cell_normalization_converges_to_fixed_point() -> None:
+    """Hypothesis 反例：首轮只合并后两行，次轮首行才获得 CJK 邻行。"""
+    once = normalize_cell_text("0\n0\n中")
+
+    assert normalize_cell_text(once) == once
+    assert once == "0 0 中"
