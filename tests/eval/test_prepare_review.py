@@ -6,6 +6,7 @@ import json
 
 from prepare_review import (
     _artifact_hash,
+    _card,
     _gap_section,
     _markdown_to_html,
     _page_json,
@@ -82,3 +83,30 @@ def test_page_json_keeps_legacy_payload() -> None:
     data = json.loads(_page_json(payload, 1))
 
     assert data["doc_id"] == "doc"
+
+
+def test_card_has_anchor_id_for_direct_linking() -> None:
+    entry = {
+        "sample_id": "R-0001",
+        "category": "text_only",
+        "source": "real",
+        "file": "doc/test.pdf",
+        "page_no": 1,
+        "image": "images/R-0001.png",
+        "parsed": "parsed/R-0001.md",
+        "markdown": "正文",
+        "markdown_html": "<p>正文</p>",
+        "json": "{}",
+        "artifact_hash": "abc123",
+        "artifact_source": "delivered",
+        "status": "ok",
+        "banner": "",
+        "table_rows": "",
+        "table_cols": "",
+        "table_cells": "",
+    }
+
+    rendered = _card(entry)
+
+    assert 'id="R-0001"' in rendered
+    assert 'data-sample="R-0001"' in rendered

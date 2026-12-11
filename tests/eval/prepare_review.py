@@ -394,7 +394,7 @@ def _card(entry: dict[str, Any]) -> str:
             '<span class="muted">仅表格页；不计入总分</span></label>'
         )
     return f"""
-<section class="card" data-sample="{sample_id}" data-category="{category}"
+<section class="card" id="{sample_id}" data-sample="{sample_id}" data-category="{category}"
          data-artifact="{artifact_hash}">
   <header>
     <strong>{sample_id}</strong>
@@ -462,7 +462,7 @@ _TEMPLATE = """<!doctype html>
   .rubric table { border-collapse: collapse; font-size: 12px; margin: 8px 0; }
   .rubric td, .rubric th { border: 1px solid #ddd; padding: 4px 8px; vertical-align: top; }
   .card { background: #fff; border: 1px solid #ddd; border-radius: 6px; margin: 16px;
-          padding: 12px; }
+          padding: 12px; scroll-margin-top: 56px; }
   .card header { display: flex; gap: 10px; align-items: baseline; margin-bottom: 8px; }
   .tag { background: #eef3ff; color: #2f6fed; border-radius: 3px;
          padding: 1px 6px; font-size: 12px; }
